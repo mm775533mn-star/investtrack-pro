@@ -23,8 +23,82 @@ function App(){
  useEffect(()=>{load()},[session]);
  useEffect(()=>{if(!session)return;const channel=supabase.channel('portfolio-'+session.user.id).on('postgres_changes',{event:'*',schema:'public',table:'transactions',filter:`user_id=eq.${session.user.id}`},load).on('postgres_changes',{event:'*',schema:'public',table:'asset_prices',filter:`user_id=eq.${session.user.id}`},load).subscribe();return()=>supabase.removeChannel(channel)},[session]);
  useEffect(()=>{if(!session)return;const id=setInterval(()=>refreshQuotes(false),refreshMins*60000);return()=>clearInterval(id)},[session,refreshMins]);
- const holdings=useMemo(()=>{let m={};[...rows].sort((a,b)=>a.trade_date.localeCompare(b.trade_date)).forEach(x=>{let s=x.symbol;m[s]??={symbol:s,name:x.asset_name||s,kind:x.asset_type,qty:0,cost:0,realized:0};let a=m[s];if(x.side==='buy'){a.qty+=Number(x.quantity);a.cost+=Number(x.quantity)*Number(x.unit_price)+Number(x.fees)}else{let avg=a.qty?a.cost/a.qty:0;a.realized+=Number(x.quantity)*Number(x.unit_price)-Number(x.fees)-avg*Number(x.quantity);a.cost-=avg*Number(x.quantity);a.qty-=Number(x.quantity)}});return Object.values(m).filter(a=>a.qty>1e-10).map(a=>({...a,avg:a.cost/a.qty,price:Number(prices[a.symbol]??a.cost/a.qty),value:a.qty*Number(prices[a.symbol]??a.cost/a.qty),unreal:a.qty*Number(prices[a.symbol]??a.cost/a.qty)-a.cost}))},[rows,prices]);
- const totalCost=holdings.reduce((s,a)=>s+a.cost,0),market=holdings.reduce((s,a)=>s+a.value,0),unreal=market-totalCost,realized=holdings.reduce((s,a)=>s+a.realized,0),net=unreal+realized;
+ 
+const holdings=useMemo(()=>{
+ let m={};
+ [...rows].sort((a,b)=>a.trade_date.localeCompare(b.trade_date)).forEach(x=>{
+  let s=x.symbol;
+  m[s]??={symbol:s,name:x.asset_name||s,kind:x.asset_type,qty:0,cost:0,realized:0};
+  let a=m[s];
+  if(x.side==='buy'){
+   a.qty+=Number(x.quantity);
+   a.cost+=Number(x.quantity)*Number(x.unit_price)+Number(x.fees);
+  }else{
+   let avg=a.qty?a.cost/a.qty:0;
+   a.realized+=Number(x.quantity)*Number(x.unit_price)-Number(x.fees)-avg*Number(x.quantity);
+   a.cost-=avg*Number(x.quantity);
+   a.qty-=Number(x.quantity);
+  }
+ });
+ return Object.values(m).filter(a=>a.qty>1e-10).map(a=>({...a,avg:a.cost/a.qty,price:Number(prices[a.symbol]??a.cost/a.qty),value:a.qty*Number(prices[a.symbol]??a.cost/a.qty),unreal:a.qty*Number(prices[a.symbol]??a.cost/a.qty)-a.cost}));
+},[rows,prices]);
+
+const salesReport=useMemo(()=>{
+ let ledger={};
+ let total=0;
+
+ [...rows].sort((a,b)=>
+  a.trade_date.localeCompare(b.trade_date)||
+  String(a.created_at||'').localeCompare(String(b.created_at||''))
+ ).forEach(x=>{
+  let s=x.symbol;
+  ledger[s]??={
+   symbol:s,
+   name:x.asset_name||s,
+   sales:[],
+   realized:0,
+   qty:0,
+   cost:0
+  };
+
+  let a=ledger[s];
+
+  if(x.side==='buy'){
+   a.qty+=Number(x.quantity);
+   a.cost+=Number(x.quantity)*Number(x.unit_price)+Number(x.fees);
+  }else{
+   let avg=a.qty?a.cost/a.qty:0;
+   let costBasis=avg*Number(x.quantity);
+   let netProceeds=Number(x.quantity)*Number(x.unit_price)-Number(x.fees);
+   let profit=netProceeds-costBasis;
+
+   a.sales.push({
+    ...x,
+    averageCost:avg,
+    costBasis,
+    netProceeds,
+    realizedPL:profit
+   });
+
+   a.realized+=profit;
+   total+=profit;
+
+   a.cost-=costBasis;
+   a.qty-=Number(x.quantity);
+  }
+ });
+
+ return {
+  groups:Object.values(ledger).filter(a=>a.sales.length>0),
+  total
+ };
+},[rows]);
+
+const totalCost=holdings.reduce((s,a)=>s+a.cost,0),
+ market=holdings.reduce((s,a)=>s+a.value,0),
+ unreal=market-totalCost,
+ realized=salesReport.total,
+ net=unreal+realized;
  const money=n=>new Intl.NumberFormat(lang==='ar'?'ar-SA':lang==='de'?'de-DE':'en-US',{style:'currency',currency,maximumFractionDigits:2}).format(n||0);
  const notify=s=>{setNotice(s);setTimeout(()=>setNotice(''),3000)};
  async function saveTrade(e){e.preventDefault();let f=new FormData(e.currentTarget),x=Object.fromEntries(f.entries());
