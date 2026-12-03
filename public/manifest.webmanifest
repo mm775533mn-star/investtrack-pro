@@ -1,0 +1,9 @@
+{
+  "name": "InvestTrack Pro",
+  "short_name": "InvestTrack",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f4f6fb",
+  "theme_color": "#6558e8",
+  "icons": []
+}
