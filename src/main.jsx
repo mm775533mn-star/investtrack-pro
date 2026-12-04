@@ -126,6 +126,12 @@ function Metric({label,value,tone,onClick}){
   <article
    className={`metric ${onClick?'metric-clickable':''}`}
    onClick={onClick}
+   onKeyDown={onClick?(e)=>{
+    if(e.key==='Enter'||e.key===' '){
+     e.preventDefault();
+     onClick();
+    }
+   }:undefined}
    role={onClick?'button':undefined}
    tabIndex={onClick?0:undefined}
   >
