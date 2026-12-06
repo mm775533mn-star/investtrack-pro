@@ -39,7 +39,6 @@ async function load(){
  setBusy(false);
  setSnapshotReady(!tx.error&&!px.error);
 }
-const [tx,px,al]=await Promise.all([supabase.from('transactions').select('*').order('trade_date',{ascending:false}),supabase.from('asset_prices').select('*'),supabase.from('price_alerts').select('*').eq('active',true)]);if(!tx.error)setRows(tx.data||[]);if(!px.error)setPrices(Object.fromEntries((px.data||[]).map(x=>[x.symbol,x.price])));if(!al.error)setAlerts(al.data||[]);setBusy(false)}
  useEffect(()=>{load()},[session]);
  useEffect(()=>{if(!session)return;const channel=supabase.channel('portfolio-'+session.user.id).on('postgres_changes',{event:'*',schema:'public',table:'transactions',filter:`user_id=eq.${session.user.id}`},load).on('postgres_changes',{event:'*',schema:'public',table:'asset_prices',filter:`user_id=eq.${session.user.id}`},load).subscribe();return()=>supabase.removeChannel(channel)},[session]);
  useEffect(()=>{if(!session)return;const id=setInterval(()=>refreshQuotes(false),refreshMins*60000);return()=>clearInterval(id)},[session,refreshMins]);
