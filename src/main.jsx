@@ -119,6 +119,32 @@ const totalCost=holdings.reduce((s,a)=>s+a.cost,0),
  realized=salesReport.total,
  net=unreal+realized;
  const money=n=>new Intl.NumberFormat(lang==='ar'?'ar-SA':lang==='de'?'de-DE':'en-US',{style:'currency',currency,maximumFractionDigits:2}).format(n||0);
+ async function saveSnapshot(){
+ if(!session||!snapshotReady)return;
+
+ const d=new Date();
+ const snapshotDate=[
+  d.getFullYear(),
+  String(d.getMonth()+1).padStart(2,'0'),
+  String(d.getDate()).padStart(2,'0')
+ ].join('-');
+
+ const {error}=await supabase
+  .from('portfolio_snapshots')
+  .upsert({
+   user_id:session.user.id,
+   snapshot_date:snapshotDate,
+   currency,
+   market_value:market,
+   cost_basis:totalCost,
+   realized_pl:realized,
+   unrealized_pl:unreal,
+   total_pl:net,
+   updated_at:new Date().toISOString()
+  },{onConflict:'user_id,snapshot_date,currency'});
+
+ if(error)console.error('Snapshot save error:',error);
+}
   const marketPrice=n=>new Intl.NumberFormat(lang==='ar'?'ar-SA':lang==='de'?'de-DE':'en-US',{style:'currency',currency,maximumFractionDigits:8}).format(Number(n)||0);
  const notify=s=>{setNotice(s);setTimeout(()=>setNotice(''),3000)};
  async function saveTrade(e){e.preventDefault();let f=new FormData(e.currentTarget),x=Object.fromEntries(f.entries());
