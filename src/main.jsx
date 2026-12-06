@@ -15,11 +15,31 @@ const dict={
 };
 const C=['#6759e8','#21a889','#f0a94b','#df637d','#4699d1','#9874c8'];
 function App(){
+ const [snapshotReady,setSnapshotReady]=useState(false);
  const [session,setSession]=useState(null),[authLoading,setAuthLoading]=useState(true),[rows,setRows]=useState([]),[prices,setPrices]=useState({}),[alerts,setAlerts]=useState([]),[lang,setLang]=useState(localStorage.getItem('it_lang')||'en'),[currency,setCurrency]=useState(localStorage.getItem('it_currency')||'USD'),[dark,setDark]=useState(localStorage.getItem('it_dark')==='1'),[form,setForm]=useState(null),[tab,setTab]=useState('overview'),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[refreshMins,setRefreshMins]=useState(5),[marketCoins,setMarketCoins]=useState([]),[marketLoading,setMarketLoading]=useState(false),[marketError,setMarketError]=useState(''),[marketSearch,setMarketSearch]=useState(''),[marketMode,setMarketMode]=useState('all'),[favorites,setFavorites]=useState(()=>{try{return JSON.parse(localStorage.getItem('it_market_favorites')||'[]')}catch{return []}});
  const t=k=>dict[lang][k]||k;
  useEffect(()=>{document.documentElement.dir=lang==='ar'?'rtl':'ltr';document.documentElement.lang=lang;document.documentElement.dataset.theme=dark?'dark':'light';localStorage.setItem('it_lang',lang);localStorage.setItem('it_currency',currency);localStorage.setItem('it_dark',dark?'1':'0')},[lang,currency,dark]);
  useEffect(()=>{if(!supabase){setAuthLoading(false);return}supabase.auth.getSession().then(({data})=>{setSession(data.session);setAuthLoading(false)});const{data:{subscription}}=supabase.auth.onAuthStateChange((_e,s)=>setSession(s));return()=>subscription.unsubscribe()},[]);
- async function load(){if(!session)return;setBusy(true);const [tx,px,al]=await Promise.all([supabase.from('transactions').select('*').order('trade_date',{ascending:false}),supabase.from('asset_prices').select('*'),supabase.from('price_alerts').select('*').eq('active',true)]);if(!tx.error)setRows(tx.data||[]);if(!px.error)setPrices(Object.fromEntries((px.data||[]).map(x=>[x.symbol,x.price])));if(!al.error)setAlerts(al.data||[]);setBusy(false)}
+ 
+async function load(){
+ if(!session)return;
+ setBusy(true);
+ setSnapshotReady(false);
+
+ const [tx,px,al]=await Promise.all([
+  supabase.from('transactions').select('*').order('trade_date',{ascending:false}),
+  supabase.from('asset_prices').select('*'),
+  supabase.from('price_alerts').select('*').eq('active',true)
+ ]);
+
+ if(!tx.error)setRows(tx.data||[]);
+ if(!px.error)setPrices(Object.fromEntries((px.data||[]).map(x=>[x.symbol,x.price])));
+ if(!al.error)setAlerts(al.data||[]);
+
+ setBusy(false);
+ setSnapshotReady(!tx.error&&!px.error);
+}
+const [tx,px,al]=await Promise.all([supabase.from('transactions').select('*').order('trade_date',{ascending:false}),supabase.from('asset_prices').select('*'),supabase.from('price_alerts').select('*').eq('active',true)]);if(!tx.error)setRows(tx.data||[]);if(!px.error)setPrices(Object.fromEntries((px.data||[]).map(x=>[x.symbol,x.price])));if(!al.error)setAlerts(al.data||[]);setBusy(false)}
  useEffect(()=>{load()},[session]);
  useEffect(()=>{if(!session)return;const channel=supabase.channel('portfolio-'+session.user.id).on('postgres_changes',{event:'*',schema:'public',table:'transactions',filter:`user_id=eq.${session.user.id}`},load).on('postgres_changes',{event:'*',schema:'public',table:'asset_prices',filter:`user_id=eq.${session.user.id}`},load).subscribe();return()=>supabase.removeChannel(channel)},[session]);
  useEffect(()=>{if(!session)return;const id=setInterval(()=>refreshQuotes(false),refreshMins*60000);return()=>clearInterval(id)},[session,refreshMins]);
