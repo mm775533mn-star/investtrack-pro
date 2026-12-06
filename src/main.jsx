@@ -145,6 +145,11 @@ const totalCost=holdings.reduce((s,a)=>s+a.cost,0),
 
  if(error)console.error('Snapshot save error:',error);
 }
+ useEffect(()=>{
+ if(snapshotReady&&session){
+  saveSnapshot();
+ }
+},[snapshotReady,session,currency,market,totalCost,realized,unreal,net]);
   const marketPrice=n=>new Intl.NumberFormat(lang==='ar'?'ar-SA':lang==='de'?'de-DE':'en-US',{style:'currency',currency,maximumFractionDigits:8}).format(Number(n)||0);
  const notify=s=>{setNotice(s);setTimeout(()=>setNotice(''),3000)};
  async function saveTrade(e){e.preventDefault();let f=new FormData(e.currentTarget),x=Object.fromEntries(f.entries());
